@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Upchar Setu - Emergency Routing Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body class="bg-gray-950 text-gray-100 min-h-screen font-sans">
+
+    <header class="border-b border-gray-800 bg-gray-900/50 backdrop-blur px-6 py-4 flex justify-between items-center">
+        <div class="flex items-center space-x-3">
+            <span class="text-2xl">⚡</span>
+            <h1 class="text-xl font-bold tracking-wider text-emerald-400">UPCHAR SETU</h1>
+        </div>
+        <div class="flex items-center space-x-2 bg-emerald-950/40 border border-emerald-800/60 px-3 py-1 rounded-full text-xs text-emerald-400">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            <span>FastAPI & SQLite Connected</span>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto p-6 grid grid-cols-1 lg:grid-cols-3 gap-6">
+        
+        <section class="bg-gray-900 border border-gray-800 p-5 rounded-xl flex flex-col justify-between space-y-4">
+            <div>
+                <h2 class="text-lg font-semibold text-gray-300 mb-4 border-b border-gray-800 pb-2">Emergency Entry Logs</h2>
+                
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-xs font-medium text-gray-400 uppercase tracking-wider mb-2">Target Hospital</label>
+                        <select id="hospital_id" class="w-full bg-gray-950 border border-gray-800 rounded-lg p-2.5 text-sm focus:border-emerald-500 focus:outline-none">
+                            <option value="1">AIIMS Delhi (ID: 1)</option>
+                            <option value="2">Safdarjung Hospital (ID: 2)</option>
+                            <option value="3">Noida CHC (ID: 3)</option>
+                        </select>
+                    </div>
+
+                    <div class="bg-gray-950 p-3 rounded-lg border border-gray-800/60">
+                        <span class="text-xs font-medium text-emerald-400 tracking-wider block mb-1">📍 PATIENT LOCATION</span>
+                        <p id="location_status_text" class="text-xs text-gray-400 italic">Auto-detecting your live GPS location...</p>
+                    </div>
+
+                    <input type="hidden" id="patient_x" value="28.6139">
+                    <input type="hidden" id="patient_y" value="77.2090">
+
+                    <p class="text-xs text-gray-500 italic">💡 Tip: You can click anywhere on the map to change the patient's location instantly!</p>
+
+                    <div class="grid grid-cols-3 gap-2 pt-2">
+                        <div>
+                            <label class="block text-xs text-gray-400 mb-1">Month</label>
+                            <input type="number" id="month" value="5" min="1" max="12" class="w-full bg-gray-950 border border-gray-800 rounded-lg p-2 text-sm text-center">
+                        </div>
+                        <div>
+                            <label class="block text-xs text-gray-400 mb-1">Monsoon</label>
+                            <select id="is_monsoon" class="w-full bg-gray-950 border border-gray-800 rounded-lg p-2 text-sm text-center">
+                                <option value="0">NO</option>
+                                <option value="1">YES</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs text-gray-400 mb-1">Heatwave</label>
+                            <select id="is_heatwave" class="w-full bg-gray-950 border border-gray-800 rounded-lg p-2 text-sm text-center">
+                                <option value="0">NO</option>
+                                <option value="1">YES</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <button onclick="checkEmergencyRouting()" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-semibold py-3 px-4 rounded-lg transition duration-200 shadow-lg shadow-emerald-950/20 text-sm">
+                Analyze Capacity & Route
+            </button>
+        </section>
+
+        <section class="lg:col-span-2 space-y-4">
+            <div id="map" class="border border-gray-800 shadow-2xl bg-gray-900"></div>
+            
+            <div id="status_log" class="bg-gray-900 border border-gray-800 p-4 rounded-xl text-sm font-mono text-gray-400 min-h-[60px] flex items-center justify-center text-center">
+                System Idle. Awaiting routing inputs...
+            </div>
+        </section>
+    </main>
+
+    <div id="attendant_modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-[9999] p-4">
+        <div class="bg-gray-900 border border-rose-500/30 max-w-md w-full rounded-xl p-6 space-y-4 shadow-2xl">
+            <div class="flex items-center space-x-3 text-rose-400">
+                <span class="text-xl">⚠️</span>
+                <h3 id="modal_hospital_title" class="text-lg font-bold tracking-wide">Hospital is FULL! / अस्पताल में बेड खाली नहीं हैं!</h3>
+            </div>
+            
+            <div class="text-sm text-gray-400 space-y-2 border-b border-gray-800 pb-3">
+                <p><strong>EN:</strong> Target facility has no available beds. Our AI suggests these safe alternative facilities based on your metrics:</p>
+                <p class="text-emerald-500/90 font-medium"><strong>HI:</strong> लक्षित अस्पताल में बेड उपलब्ध नहीं हैं। हमारे AI ने इन सुरक्षित विकल्पों को चुना है:</p>
+            </div>
+
+            <div id="alternative_options_container" class="space-y-3 pt-1 max-h-[250px] overflow-y-auto">
+                </div>
+        </div>
+    </div>
+
+    <div id="success_modal" class="hidden fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-[9999] p-4">
+        <div class="bg-gray-900 border border-emerald-500/30 max-w-md w-full rounded-xl p-6 text-center space-y-4 shadow-2xl">
+            <div class="w-16 h-16 bg-emerald-950 text-emerald-400 border border-emerald-800 rounded-full flex items-center justify-center text-3xl mx-auto animate-bounce">
+                ✓
+            </div>
+            <div>
+                <h3 class="text-xl font-bold text-emerald-400">Beds Are Available! / बेड उपलब्ध हैं!</h3>
+                <div id="success_modal_msg" class="text-sm text-gray-400 mt-3 space-y-2 text-left bg-gray-950 p-3 rounded-lg border border-gray-800">
+                </div>
+            </div>
+            <button onclick="closeSuccessModal()" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold py-2.5 rounded-lg transition duration-150 shadow-lg shadow-emerald-950/40">
+                Proceed to Route Map / रूट मैप देखें
+            </button>
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
